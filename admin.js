@@ -263,7 +263,7 @@
       } }))));
 
     // corporation fees
-    [['mm_capital', 'Market maker cash per company', 'Most diamonds the bank will lend the market maker per company so players can sell.', 250, 10], ['mm_spread_pct', 'Spread (%)', 'Gap between the buy and sell price. Real markets are around 1 to 2.', 1.5, 0.5], ['mm_max_pct', 'Market maker max holding (%)', 'Most of a company\'s shares the market maker will own.', 25, 1], ['depth_pct', 'Market depth (%)', 'How many shares (as a percent of the company) it takes to move the price about 2.7x. Lower means bigger swings from trades.', 50, 5], ['drift_minutes', 'Price update every (minutes)', 'How often prices take a random step (they catch up when someone opens the Corps page).', 5, 1], ['drift_vol_pct', 'Volatility per step (%)', 'Typical size of one random step. 0.45 is about 8 to 10% a day. Set 0 to freeze random movement.', 0.45, 0.05], ['trade_bonus', 'Daily trading bonus', 'Diamonds paid from the bank for each player\'s first stock trade of the day (UTC). 0 turns it off.', 0.5, 0.1], ['trade_bonus_pool', 'Daily bonus pool', 'Most diamonds the bank pays out in trading bonuses per day, across everyone.', 25, 1], ['trade_bonus_min', 'Min trade for the bonus', 'The first trade has to be worth at least this many diamonds.', 1, 0.5], ['corp_fee', 'Corporation registration fee', 'Diamonds it costs to start a corporation (goes back to the bank).', 50, 1], ['transfer_fee_pct', 'Player payment fee (%)', 'Percent added on top of every player-to-player payment (goes back to the bank). 0 means free.', 0, 0.5]].forEach(function (cfg) {
+    [['mm_capital', 'Market maker cash per company', 'Most diamonds the bank will lend the market maker per company so players can sell.', 250, 10], ['mm_spread_pct', 'Spread (%)', 'Gap between the buy and sell price. Real markets are around 1 to 2.', 1.5, 0.5], ['mm_max_pct', 'Market maker max holding (%)', 'Most of a company\'s shares the market maker will own.', 25, 1], ['depth_pct', 'Market depth (%)', 'How many shares (as a percent of the company) it takes to move the price about 2.7x. Lower means bigger swings from trades.', 50, 5], ['drift_minutes', 'Price update every (minutes)', 'How often prices take a random step (they catch up when someone opens the Corps page).', 5, 1], ['drift_vol_pct', 'Volatility per step (%)', 'Typical size of one random step. 0.45 is about 8 to 10% a day. Set 0 to freeze random movement.', 0.45, 0.05], ['trade_bonus', 'Daily trading bonus', 'Diamonds paid from the bank for each player\'s first stock trade of the day (UTC). 0 turns it off.', 0.5, 0.1], ['trade_bonus_pool', 'Daily bonus pool', 'Most diamonds the bank pays out in trading bonuses per day, across everyone.', 25, 1], ['trade_bonus_min', 'Min trade for the bonus', 'The first trade has to be worth at least this many diamonds.', 1, 0.5], ['short_margin_pct', 'Short margin (%)', 'Share of a short position that has to be locked up as margin.', 50, 5], ['short_max_pct', 'Max shorted (%)', 'Most of a company\'s shares that can be shorted at once.', 10, 1], ['short_liq_pct', 'Short auto-close (%)', 'A short closes by itself once it loses this percent of its margin.', 80, 5], ['etf_spread_pct', 'ETF spread (%)', 'Gap between the buy and sell price of ETF units.', 1, 0.25], ['etf_cap', 'ETF money cap', 'Most diamonds that can sit in one ETF at a time (the bank is the other side).', 1000, 100], ['summary_hours', 'Market summary every (hours)', 'How often an automatic market summary is posted to the news feed.', 12, 1], ['corp_fee', 'Corporation registration fee', 'Diamonds it costs to start a corporation (goes back to the bank).', 50, 1], ['transfer_fee_pct', 'Player payment fee (%)', 'Percent added on top of every player-to-player payment (goes back to the bank). 0 means free.', 0, 0.5]].forEach(function (cfg) {
       var row = (settings || []).filter(function (r) { return r.key === cfg[0]; })[0];
       if (!row) return;
       var inp = h('input', { type: 'number', min: 0, step: cfg[4], value: row.value, 'aria-label': cfg[1], style: 'width:110px' });
@@ -284,6 +284,27 @@
             if (confirm('Dissolve ' + c.ticker + '? Its wallet goes back to the bank and all shares vanish. This cannot be undone.')) actRpc(sb.rpc('admin_dissolve_corp', { p_corp: c.id }), c.ticker + ' dissolved.');
           } })));
       });
+    });
+
+    // ETFs
+    var etfBox = h('div', { 'class': 'item', style: 'display:block' }); tools.appendChild(etfBox);
+    sb.from('etfs_stats_view').select('id,ticker,name,kind,members,pool').order('ticker').then(function (r) {
+      if (r.error) { etfBox.appendChild(h('p', { 'class': 'muted', text: 'Run add-market-extras.sql in Supabase to turn on ETFs.' })); return; }
+      etfBox.appendChild(h('b', { text: 'ETFs' }));
+      r.data.forEach(function (e) {
+        etfBox.appendChild(h('div', { 'class': 'row-head', style: 'margin:6px 0' }, h('span', null, h('b', { text: e.ticker }), ' ' + e.name + ' (' + (e.kind === 'cap' ? 'by market cap' : 'equal weight') + ', ' + e.members + ' companies, ' + Number(e.pool).toFixed(2) + 'dia inside)'),
+          h('button', { 'class': 'btn small danger', type: 'button', text: 'Delete', onclick: function () {
+            if (confirm('Delete ' + e.ticker + '? Everyone holding it gets what they paid back.')) actRpc(sb.rpc('admin_delete_etf', { p_etf: e.id }), e.ticker + ' deleted.');
+          } })));
+      });
+      var ft = h('input', { type: 'text', placeholder: 'Ticker', maxlength: 5, style: 'width:90px', 'aria-label': 'ETF ticker' });
+      var fn = h('input', { type: 'text', placeholder: 'Name', maxlength: 40, style: 'width:180px', 'aria-label': 'ETF name' });
+      var fk = h('select', { 'aria-label': 'Weighting', style: 'width:150px' }); [['equal', 'Equal weight'], ['cap', 'By market cap']].forEach(function (o) { fk.appendChild(h('option', { value: o[0], text: o[1] })); });
+      var fl = h('input', { type: 'text', placeholder: 'Company tickers, e.g. ACME, BOLT', style: 'width:260px', 'aria-label': 'Company tickers' });
+      etfBox.appendChild(h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px' }, ft, fn, fk, fl,
+        h('button', { 'class': 'btn small', type: 'button', text: 'Create ETF', onclick: function () {
+          actRpc(sb.rpc('admin_create_etf', { p_ticker: ft.value, p_name: fn.value, p_desc: '', p_kind: fk.value, p_tickers: fl.value.split(',').map(function (x) { return x.trim(); }).filter(Boolean) }), 'ETF created.');
+        } })));
     });
 
     // proposals

@@ -11,8 +11,9 @@
   function loadSession() { try { return JSON.parse(sessionStorage.getItem(SKEY)); } catch (e) { return null; } }
   function saveSession(v) { try { if (v) sessionStorage.setItem(SKEY, JSON.stringify(v)); else sessionStorage.removeItem(SKEY); } catch (e) {} }
   var session = loadSession();
-  var wallet = null, me = null, corps = [], feed = [], sel = null, detail = null, fees = { corp: 50, transfer: 0 };
+  var wallet = null, me = null, corps = [], feed = [], sel = null, detail = null, fees = { corp: 50, transfer: 0, margin: 50, etfSpread: 1 };
   var ticket = { side: 'buy', shares: '' }, range = 24, sparks = {}, seen = {};
+  var etfs = [], selEtf = null, etfDetail = null, etfRange = 24, etfTicket = { side: 'buy', units: '' };
 
   function money(n) { return Number(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + 'dia'; }
   function px(n) { n = Number(n); return n.toLocaleString(undefined, { minimumFractionDigits: n < 1 ? 4 : 2, maximumFractionDigits: 4 }) + 'dia'; }
@@ -45,8 +46,9 @@
     return Promise.all([
       rows(sb.from('corps_stats_view').select('*').order('created_at', { ascending: true })),
       rows(sb.from('corp_posts_view').select('*').order('created_at', { ascending: false }).limit(12)),
-      rpc('market_sparks')
-    ]).then(function (r) { corps = r[0]; feed = r[1]; sparks = (r[2] && !r[2].error && typeof r[2] === 'object' && !r[2].ok) ? r[2] : {}; });
+      rpc('market_sparks'),
+      rows(sb.from('etfs_stats_view').select('*').order('ticker'))
+    ]).then(function (r) { etfs = r[3]; corps = r[0]; feed = r[1]; sparks = (r[2] && !r[2].error && typeof r[2] === 'object' && !r[2].ok) ? r[2] : {}; });
   }
   function loadDetail() {
     var c = corps.filter(function (x) { return x.ticker === sel; })[0];
@@ -60,12 +62,18 @@
       rpc('stock_quote', { p_corp: c.id })
     ]).then(function (r) { detail = { corp: c, series: Array.isArray(r[0]) ? r[0] : [], holders: r[1], trades: r[2], log: r[3], posts: r[4], quote: r[5] }; });
   }
+  function loadEtfDetail() {
+    var e = etfs.filter(function (x) { return x.ticker === selEtf; })[0];
+    if (!e) { etfDetail = null; return Promise.resolve(); }
+    return Promise.all([rpc('etf_series', { p_etf: e.id, p_hours: etfRange }), rows(sb.from('etf_members_view').select('*').eq('etf_id', e.id).order('weight_pct', { ascending: false }))])
+      .then(function (r) { etfDetail = { etf: e, series: Array.isArray(r[0]) ? r[0] : [], members: r[1] }; });
+  }
   function loadFees() {
-    return rows(sb.from('market_settings').select('key,value').in('key', ['corp_fee', 'transfer_fee_pct'])).then(function (l) {
-      l.forEach(function (x) { if (x.key === 'corp_fee') fees.corp = Number(x.value); if (x.key === 'transfer_fee_pct') fees.transfer = Number(x.value); });
+    return rows(sb.from('market_settings').select('key,value').in('key', ['corp_fee', 'transfer_fee_pct', 'short_margin_pct', 'etf_spread_pct'])).then(function (l) {
+      l.forEach(function (x) { if (x.key === 'corp_fee') fees.corp = Number(x.value); if (x.key === 'transfer_fee_pct') fees.transfer = Number(x.value); if (x.key === 'short_margin_pct') fees.margin = Number(x.value); if (x.key === 'etf_spread_pct') fees.etfSpread = Number(x.value); });
     });
   }
-  function reload() { return rpc('market_tick').then(function () { return Promise.all([loadWallet(), loadCorps()]); }).then(loadDetail).then(render); }
+  function reload() { return rpc('market_tick').then(function () { return Promise.all([loadWallet(), loadCorps()]); }).then(loadDetail).then(loadEtfDetail).then(render); }
 
   /* ---------- small form helper ---------- */
   function mini(title, fields, btnText, run, hint) {
@@ -118,8 +126,8 @@
     var fd = $('feed'); clear(fd);
     if (!feed.length) fd.appendChild(h('p', { 'class': 'muted', text: 'Nothing yet.' }));
     feed.slice(0, 8).forEach(function (p) {
-      var tag = p.kind === 'report' ? 'Report' : p.kind === 'news' ? 'News' : '';
-      fd.appendChild(h('div', { style: 'margin:0 0 10px;cursor:pointer', onclick: function () { pick(p.ticker); } },
+      var tag = p.kind === 'report' ? 'Report' : p.kind === 'news' ? 'News' : p.kind === 'summary' ? 'Summary' : '';
+      fd.appendChild(h('div', { style: 'margin:0 0 10px;' + (p.ticker === 'MARKET' ? '' : 'cursor:pointer'), onclick: function () { if (p.ticker !== 'MARKET') pick(p.ticker); } },
         h('div', null, h('b', { text: p.ticker }), ' ', h('span', { text: p.title }), tag ? h('span', { 'class': 'muted', text: '  ' + tag }) : ''),
         p.body ? h('div', { 'class': 'muted', text: p.body }) : '', h('div', { 'class': 'muted', style: 'font-size:12px', text: new Date(p.created_at).toLocaleString() })));
     });
@@ -180,12 +188,14 @@
       rowsOut.push({ c: c, sh: sh, val: val, avg: b.shares > 0 ? Number(b.cost) / b.shares : null, unreal: unreal, real: Number(b.realized), div: Number(b.dividends), pnl: pnl });
     });
     var escrow = 0;
+    (me.shorts || []).forEach(function (x) { var c = corps.filter(function (k) { return k.id === x.corp_id; })[0]; if (!c || c.last_price === null) return; var un = (Number(x.entry) - Number(c.last_price)) * x.shares; escrow += Math.max(0, Number(x.margin) + un); totalPnl += un; });
+    (me.etfs || []).forEach(function (x) { var e = etfs.filter(function (k) { return k.id === x.etf_id; })[0]; if (!e) return; var v = Number(e.nav) * x.units; escrow += v; totalPnl += v - Number(x.cost); });
     var st = h('div', { 'class': 'stats', style: 'margin:0 0 12px' });
     [[money(wallet.balance), 'Cash'], [money(totalVal), 'Shares value'], [money(wallet.balance + totalVal + escrow), 'Net worth'], [(totalPnl >= 0 ? '+' : '') + money(totalPnl), 'Total profit and loss']].forEach(function (x) {
       st.appendChild(h('div', { 'class': 'stat' }, h('b', { text: x[0] }), h('span', { text: x[1] })));
     });
     box.appendChild(st);
-    if (!rowsOut.length) { box.appendChild(h('p', { 'class': 'muted', text: 'You do not own any shares yet.' })); return; }
+    if (!rowsOut.length) { box.appendChild(h('p', { 'class': 'muted', text: 'You do not own any shares yet.' })); portfolioExtras(box); return; }
     var t = h('table'); t.appendChild(headRow(['Stock', 'Shares', 'Value', 'Avg cost', 'Unrealized', 'Realized', 'Dividends', 'Total']));
     var tb = h('tbody');
     rowsOut.sort(function (a, b) { return b.val - a.val; }).forEach(function (r) {
@@ -193,7 +203,34 @@
         h('td', { text: r.avg === null ? '-' : px(r.avg) }), h('td', { text: sgn(r.unreal) }), h('td', { text: sgn(r.real) }), h('td', { text: sgn(r.div) }), h('td', null, h('b', { text: sgn(r.pnl) }))));
     });
     t.appendChild(tb); var wrap = h('div', { style: 'overflow-x:auto' }); wrap.appendChild(t); box.appendChild(wrap);
-    box.appendChild(h('p', { 'class': 'hint', text: 'Shares you got for free as founder count as zero cost. Unrealized profit is measured on shares you bought.' }));
+    box.appendChild(h('p', { 'class': 'hint', text: 'Shares you got for free as founder count as zero cost. Unrealized profit is measured on shares you bought. Net worth also counts short margin and ETF units.' }));
+    portfolioExtras(box);
+  }
+  function portfolioExtras(box) {
+    var sh = (me.shorts || []), ef = (me.etfs || []);
+    if (sh.length) {
+      box.appendChild(h('h3', { text: 'Short positions', style: 'margin-top:14px' }));
+      var t = h('table'); t.appendChild(headRow(['Stock', 'Shares', 'Opened at', 'Now', 'Profit / loss', 'Margin']));
+      var tb = h('tbody');
+      sh.forEach(function (x) {
+        var c = corps.filter(function (k) { return k.id === x.corp_id; })[0]; if (!c) return;
+        var un = c.last_price === null ? 0 : (Number(x.entry) - Number(c.last_price)) * x.shares;
+        tb.appendChild(h('tr', { style: 'cursor:pointer', onclick: function () { pick(c.ticker); } }, h('td', null, h('b', { text: c.ticker })), h('td', { text: num(x.shares) }), h('td', { text: px(x.entry) }),
+          h('td', { text: c.last_price === null ? '-' : px(c.last_price) }), h('td', { text: sgn(un) }), h('td', { text: money(x.margin) })));
+      });
+      t.appendChild(tb); var w1 = h('div', { style: 'overflow-x:auto' }); w1.appendChild(t); box.appendChild(w1);
+    }
+    if (ef.length) {
+      box.appendChild(h('h3', { text: 'ETF units', style: 'margin-top:14px' }));
+      var t2 = h('table'); t2.appendChild(headRow(['Fund', 'Units', 'Value', 'Cost', 'Profit / loss']));
+      var tb2 = h('tbody');
+      ef.forEach(function (x) {
+        var e = etfs.filter(function (k) { return k.id === x.etf_id; })[0]; if (!e) return;
+        var v = Number(e.nav) * x.units;
+        tb2.appendChild(h('tr', { style: 'cursor:pointer', onclick: function () { pickEtf(e.ticker); } }, h('td', null, h('b', { text: e.ticker })), h('td', { text: num(x.units) }), h('td', { text: money(v) }), h('td', { text: money(x.cost) }), h('td', { text: sgn(v - Number(x.cost)) })));
+      });
+      t2.appendChild(tb2); var w2 = h('div', { style: 'overflow-x:auto' }); w2.appendChild(t2); box.appendChild(w2);
+    }
   }
 
   /* ---------- list ---------- */
@@ -295,24 +332,24 @@
         box.appendChild(h('p', { 'class': 'muted', text: c.ticker + ' is not trading yet. ' + (mine ? 'Issue shares below to take it public.' : 'The owner has to take it public first.') }));
       } else {
         var tabs = h('div', { style: 'display:flex;gap:6px;margin-bottom:8px' });
-        [['buy', 'Buy'], ['sell', 'Sell']].forEach(function (o) {
+        [['buy', 'Buy'], ['sell', 'Sell'], ['short', 'Short']].forEach(function (o) {
           tabs.appendChild(h('button', { 'class': 'btn small' + (ticket.side === o[0] ? '' : ' ghost'), type: 'button', text: o[1], onclick: function () { ticket.side = o[0]; renderDetail(); } }));
         });
         box.appendChild(tabs);
         var sh = h('input', { type: 'number', min: 1, step: 1, placeholder: 'Shares', value: ticket.shares, style: 'width:120px', 'aria-label': 'Shares' });
         var maxBtn = h('button', { 'class': 'btn small ghost', type: 'button', text: 'Max', onclick: function () {
-          var n = ticket.side === 'sell' ? Math.min(owned, q.sell_room) : Math.min(Math.floor(wallet.balance / Number(q.ask) * 0.9), q.buy_avail, q.max_order);
+          var n = ticket.side === 'sell' ? Math.min(owned, q.sell_room) : ticket.side === 'short' ? Math.min(Math.floor(wallet.balance / (Number(q.bid) * fees.margin / 100) * 0.9), q.max_order) : Math.min(Math.floor(wallet.balance / Number(q.ask) * 0.9), q.buy_avail, q.max_order);
           sh.value = Math.max(0, n) || ''; upd();
         } });
         var msg = h('span', { 'class': 'msg', style: 'margin:0' });
         var info = h('div', { 'class': 'hint', style: 'min-height:20px' });
-        var go = h('button', { 'class': 'btn small', type: 'button', text: ticket.side === 'buy' ? 'Buy' : 'Sell' });
+        var go = h('button', { 'class': 'btn small', type: 'button', text: ticket.side === 'buy' ? 'Buy' : ticket.side === 'sell' ? 'Sell' : 'Short' });
         var prev = null, timer = null, seq = 0;
         function upd() {
           ticket.shares = sh.value; prev = null; go.disabled = true; msg.textContent = '';
           var n = Math.floor(Number(sh.value));
           clearTimeout(timer);
-          if (!(n > 0)) { info.textContent = ticket.side === 'buy' ? 'Buys at the live price. Bigger orders push the price up as they fill, and the price stays moved.' : 'You own ' + num(owned) + '. Selling pushes the price down as it fills.'; return; }
+          if (!(n > 0)) { info.textContent = ticket.side === 'short' ? 'Short selling bets the price will fall. You lock ' + fees.margin + '% of the position as margin. If the price rises you lose, but never more than your margin. Cover later to close it.' : ticket.side === 'buy' ? 'Buys at the live price. Bigger orders push the price up as they fill, and the price stays moved.' : 'You own ' + num(owned) + '. Selling pushes the price down as it fills.'; return; }
           if (ticket.side === 'sell' && n > owned) { info.textContent = 'You only own ' + num(owned) + '.'; return; }
           info.textContent = 'Checking the price...';
           var my = ++seq;
@@ -323,7 +360,11 @@
               prev = r; clear(info);
               info.appendChild(document.createTextNode((ticket.side === 'buy' ? 'About ' + money(r.total) + ' for ' + num(n) + ' shares (' + px(r.avg) + ' each). ' : 'About ' + money(r.total) + ' for ' + num(n) + ' shares (' + px(r.avg) + ' each). ') +
                 'Price after: ' + px(r.price_after) + ' (' + (r.impact_pct >= 0 ? '+' : '') + r.impact_pct + '%).'));
-              if (ticket.side === 'buy' && r.total > wallet.balance) info.appendChild(h('div', { 'class': 'msg err', text: 'You only have ' + money(wallet.balance) + '.' }));
+              if (ticket.side === 'short') {
+                var mg = r.total * fees.margin / 100;
+                info.appendChild(h('div', null, 'Margin to lock: ' + money(mg) + '. It closes by itself if you lose most of it.'));
+                if (mg > wallet.balance) info.appendChild(h('div', { 'class': 'msg err', text: 'You only have ' + money(wallet.balance) + '.' })); else go.disabled = false;
+              } else if (ticket.side === 'buy' && r.total > wallet.balance) info.appendChild(h('div', { 'class': 'msg err', text: 'You only have ' + money(wallet.balance) + '.' }));
               else go.disabled = false;
             });
           }, 250);
@@ -334,19 +375,33 @@
           msg.textContent = 'Working...'; msg.className = 'msg'; go.disabled = true;
           rpc('stock_preview', { p_corp: c.id, p_side: ticket.side, p_shares: n }).then(function (pv) {
             if (!pv.ok) { msg.textContent = pv.error || 'That did not work.'; msg.className = 'msg err'; return; }
-            var call = ticket.side === 'buy'
-              ? rpc('stock_buy', withArgs({ p_corp: c.id, p_shares: n, p_price: Math.round(pv.avg * 1.03 * 10000) / 10000 }))
-              : rpc('stock_sell', withArgs({ p_corp: c.id, p_shares: n, p_price: Math.max(0.01, Math.round(pv.avg * 0.97 * 10000) / 10000), p_ipo: false }));
+            var hi = Math.round(pv.avg * 1.03 * 10000) / 10000, lo = Math.max(0.01, Math.round(pv.avg * 0.97 * 10000) / 10000);
+            var call = ticket.side === 'buy' ? rpc('stock_buy', withArgs({ p_corp: c.id, p_shares: n, p_price: hi }))
+              : ticket.side === 'short' ? rpc('stock_short', withArgs({ p_corp: c.id, p_shares: n, p_price: lo }))
+              : rpc('stock_sell', withArgs({ p_corp: c.id, p_shares: n, p_price: lo, p_ipo: false }));
             return call.then(function (r) {
               if (!r.ok) { msg.textContent = r.error || 'That did not work.'; msg.className = 'msg err'; go.disabled = false; return; }
-              status((ticket.side === 'buy' ? 'Bought ' + r.filled + ' ' + c.ticker + ' for ' + money(r.spent) : 'Sold ' + r.sold + ' ' + c.ticker + ' for ' + money(r.received)) +
-                ' (' + px(r.avg) + ' each).' + (r.bonus > 0 ? ' Daily trading bonus: +' + money(r.bonus) + '.' : ''));
+              status((ticket.side === 'buy' ? 'Bought ' + r.filled + ' ' + c.ticker + ' for ' + money(r.spent) : ticket.side === 'short' ? 'Shorted ' + r.shares + ' ' + c.ticker + ' at ' + px(r.entry) + '. Margin locked: ' + money(r.margin) : 'Sold ' + r.sold + ' ' + c.ticker + ' for ' + money(r.received)) +
+                (ticket.side === 'short' ? '.' : ' (' + px(r.avg) + ' each).') + (r.bonus > 0 ? ' Daily trading bonus: +' + money(r.bonus) + '.' : ''));
               ticket.shares = ''; reload();
             });
           });
         };
         box.appendChild(h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' }, sh, maxBtn, go, msg)); box.appendChild(info);
         upd();
+      }
+      var myS = me && (me.shorts || []).filter(function (x) { return x.corp_id === c.id; })[0];
+      if (myS && c.last_price !== null) {
+        var unr = (Number(myS.entry) - Number(c.last_price)) * myS.shares;
+        box.appendChild(h('div', { 'class': 'locked' }, h('b', { text: 'Your short: ' + num(myS.shares) + ' shares' }),
+          h('div', null, 'Opened at ' + px(myS.entry) + ', now ' + px(c.last_price) + '. Profit/loss if closed at the live price: ', h('b', { style: 'color:' + (unr >= 0 ? '#1B7F46' : '#B3261E'), text: sgn(unr) }), '. Margin locked: ' + money(myS.margin) + '.')));
+        box.appendChild(mini('Cover (buy back and close) your short', [{ ph: 'Shares', type: 'number', w: 120, min: 1, step: 1 }], 'Cover', function (v, done) {
+          var n = Math.floor(Number(v[0]));
+          rpc('stock_preview', { p_corp: c.id, p_side: 'cover', p_shares: n }).then(function (pv) {
+            if (!pv.ok) { done(pv); return; }
+            rpc('stock_cover', withArgs({ p_corp: c.id, p_shares: n, p_price: Math.round(pv.avg * 1.03 * 10000) / 10000 })).then(function (r) { done(r, r.ok ? 'Covered ' + r.covered + ' ' + c.ticker + '. Profit/loss ' + sgn(r.pnl) + ', you got back ' + money(r.received) + '.' : ''); });
+          });
+        }, 'Covering buys the shares back at the live price, which pushes it up a little.'));
       }
       box.appendChild(mini('Send diamonds to the company', [{ ph: 'Amount', type: 'number', w: 120, min: 0.01 }], 'Send', function (v, done) {
         rpc('corp_deposit', withArgs({ p_corp: c.id, p_amount: Number(v[0]) })).then(function (r) { done(r, 'Sent ' + v[0] + ' diamonds to ' + c.ticker + '.'); });
@@ -417,6 +472,92 @@
     });
   }
 
+  /* ---------- ETFs ---------- */
+  function pickEtf(t) {
+    selEtf = t; etfTicket = { side: 'buy', units: '' };
+    loadEtfDetail().then(function () { render(); $('etf-detail').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  }
+  function etfChg(e) { var o = Number(e.open_nav), n = Number(e.nav); return e.open_nav && o > 0 ? (n - o) / o : null; }
+  function renderEtfs() {
+    var box = $('etf-list'); clear(box);
+    if (!etfs.length) { box.appendChild(h('p', { 'class': 'muted', text: 'No funds yet. Run add-market-extras.sql in Supabase to turn ETFs on.' })); return; }
+    var t = h('table'); t.appendChild(headRow(['Fund', 'Name', 'NAV', '24h', 'Companies', 'Tracks']));
+    var tb = h('tbody');
+    etfs.forEach(function (e) {
+      tb.appendChild(h('tr', { style: 'cursor:pointer' + (e.ticker === selEtf ? ';background:rgba(20,120,140,.08)' : ''), onclick: function () { pickEtf(e.ticker); } },
+        h('td', null, h('b', { text: e.ticker })), h('td', { text: e.name }), h('td', { text: px(e.nav) }), h('td', null, chgEl(etfChg(e))), h('td', { text: String(e.members) }),
+        h('td', { text: e.kind === 'cap' ? 'By market cap' : 'Equal weight' })));
+    });
+    t.appendChild(tb); var wrap = h('div', { style: 'overflow-x:auto' }); wrap.appendChild(t); box.appendChild(wrap);
+  }
+  function renderEtfDetail() {
+    var box = $('etf-detail'); clear(box);
+    if (!etfDetail) { box.hidden = true; return; }
+    box.hidden = false;
+    var e = etfDetail.etf, mine = me && (me.etfs || []).filter(function (x) { return x.etf_id === e.id; })[0], owned = mine ? Number(mine.units) : 0;
+    box.appendChild(h('h2', null, e.ticker + ' · ' + e.name + '  ', chgEl(etfChg(e))));
+    box.appendChild(h('p', { 'class': 'muted', text: (e.description || '') + ' One unit is a slice of every company below. Its value follows them all.' }));
+    var st = h('div', { 'class': 'stats', style: 'margin:8px 0 16px' });
+    [[px(e.nav), 'NAV per unit'], [e.high24 === null ? '-' : px(e.high24) + ' / ' + px(e.low24), '24h high / low'], [String(e.members), 'Companies held'], [money(e.pool), 'Money in the fund']].forEach(function (x) {
+      st.appendChild(h('div', { 'class': 'stat' }, h('b', { text: x[0] }), h('span', { text: x[1] })));
+    });
+    box.appendChild(st);
+    var head = h('div', { style: 'display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px' }, h('h3', { text: 'NAV chart', style: 'margin:0' }));
+    var rg = h('div', { style: 'display:flex;gap:6px' });
+    [[24, '1D'], [168, '1W'], [720, '1M'], [8760, 'All']].forEach(function (o) {
+      rg.appendChild(h('button', { 'class': 'btn small' + (etfRange === o[0] ? '' : ' ghost'), type: 'button', text: o[1], onclick: function () { etfRange = o[0]; loadEtfDetail().then(render); } }));
+    });
+    head.appendChild(rg); box.appendChild(head);
+    var saved = range; range = etfRange; box.appendChild(chart(etfDetail.series, { ticker: e.ticker, last_price: 1 })); range = saved;
+    box.appendChild(h('h3', { text: 'What it holds', style: 'margin-top:14px' }));
+    if (!etfDetail.members.length) box.appendChild(h('p', { 'class': 'muted', text: 'No companies are trading yet.' }));
+    etfDetail.members.forEach(function (m) {
+      var p = Number(m.weight_pct);
+      box.appendChild(h('div', { 'class': 'row' }, h('div', { 'class': 'row-head' }, h('b', { text: m.ticker + ' ' + m.name }), h('span', { text: p.toFixed(1) + '%' })), h('div', { 'class': 'bar' }, h('i', { style: 'width:' + p.toFixed(1) + '%;background:#14788C' }))));
+    });
+    if (!wallet) { box.appendChild(h('p', { 'class': 'muted', style: 'margin-top:14px', text: 'Log in to trade.' })); return; }
+    box.appendChild(h('h3', { text: 'Trade', style: 'margin-top:16px' }));
+    var tabs = h('div', { style: 'display:flex;gap:6px;margin-bottom:8px' });
+    [['buy', 'Buy'], ['sell', 'Sell']].forEach(function (o) { tabs.appendChild(h('button', { 'class': 'btn small' + (etfTicket.side === o[0] ? '' : ' ghost'), type: 'button', text: o[1], onclick: function () { etfTicket.side = o[0]; renderEtfDetail(); } })); });
+    box.appendChild(tabs);
+    var un = h('input', { type: 'number', min: 1, step: 1, placeholder: 'Units', value: etfTicket.units, style: 'width:120px', 'aria-label': 'Units' });
+    var info = h('div', { 'class': 'hint', style: 'min-height:20px' }), msg = h('span', { 'class': 'msg', style: 'margin:0' });
+    var go = h('button', { 'class': 'btn small', type: 'button', text: etfTicket.side === 'buy' ? 'Buy' : 'Sell', disabled: true });
+    var timer = null, seq = 0;
+    function upd() {
+      etfTicket.units = un.value; go.disabled = true; msg.textContent = ''; clearTimeout(timer);
+      var n = Math.floor(Number(un.value));
+      if (!(n > 0)) { info.textContent = 'Buy or sell at NAV plus a ' + fees.etfSpread + '% spread. You own ' + num(owned) + ' units. No price impact on the companies inside.'; return; }
+      if (etfTicket.side === 'sell' && n > owned) { info.textContent = 'You only own ' + num(owned) + '.'; return; }
+      info.textContent = 'Checking the price...'; var my = ++seq;
+      timer = setTimeout(function () {
+        rpc('etf_preview', { p_etf: e.id, p_side: etfTicket.side, p_units: n }).then(function (r) {
+          if (my !== seq) return;
+          if (!r.ok) { info.textContent = r.error || 'Cannot price that.'; return; }
+          info.textContent = 'About ' + money(r.total) + ' for ' + num(n) + ' units (' + px(r.price) + ' each).';
+          if (etfTicket.side === 'buy' && r.total > wallet.balance) info.appendChild(h('div', { 'class': 'msg err', text: 'You only have ' + money(wallet.balance) + '.' })); else go.disabled = false;
+        });
+      }, 250);
+    }
+    un.addEventListener('input', upd);
+    go.onclick = function () {
+      var n = Math.floor(Number(un.value)); if (!(n > 0)) return;
+      msg.textContent = 'Working...'; msg.className = 'msg'; go.disabled = true;
+      rpc('etf_preview', { p_etf: e.id, p_side: etfTicket.side, p_units: n }).then(function (pv) {
+        if (!pv.ok) { msg.textContent = pv.error; msg.className = 'msg err'; return; }
+        var call = etfTicket.side === 'buy' ? rpc('etf_buy', withArgs({ p_etf: e.id, p_units: n, p_price: Math.round(pv.price * 1.02 * 10000) / 10000 })) : rpc('etf_sell', withArgs({ p_etf: e.id, p_units: n, p_price: Math.round(pv.price * 0.98 * 10000) / 10000 }));
+        return call.then(function (r) {
+          if (!r.ok) { msg.textContent = r.error || 'That did not work.'; msg.className = 'msg err'; go.disabled = false; return; }
+          status((etfTicket.side === 'buy' ? 'Bought ' + r.units + ' ' + e.ticker + ' for ' + money(r.spent) : 'Sold ' + r.units + ' ' + e.ticker + ' for ' + money(r.received)) + (r.bonus > 0 ? '. Daily trading bonus: +' + money(r.bonus) + '.' : '.'));
+          etfTicket.units = ''; reload();
+        });
+      });
+    };
+    var maxB = h('button', { 'class': 'btn small ghost', type: 'button', text: 'Max', onclick: function () { var px1 = Number(e.nav) * (1 + fees.etfSpread / 200); un.value = Math.max(0, etfTicket.side === 'sell' ? owned : Math.floor(wallet.balance / px1)) || ''; upd(); } });
+    box.appendChild(h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' }, un, maxB, go, msg)); box.appendChild(info);
+    box.appendChild(h('p', { 'class': 'hint', text: 'The bank is on the other side of every ETF trade, so there is a limit on how much money can sit in one fund.' }));
+  }
+
   /* ---------- create ---------- */
   function renderCreate() {
     var box = $('create'); clear(box);
@@ -440,10 +581,10 @@
     box.appendChild(msg);
   }
 
-  function render() { renderTop(); renderWallet(); renderPay(); renderPortfolio(); renderList(); renderDetail(); renderCreate(); }
+  function render() { renderTop(); renderWallet(); renderPay(); renderPortfolio(); renderList(); renderDetail(); renderEtfs(); renderEtfDetail(); renderCreate(); }
 
   /* ---------- start ---------- */
-  if (!sb) { $('demo-banner').hidden = false; ['wallet', 'pay', 'corp-list', 'create', 'portfolio', 'movers', 'feed'].forEach(function (id) { $(id).appendChild(h('p', { 'class': 'muted', text: 'Needs the live database.' })); }); return; }
+  if (!sb) { $('demo-banner').hidden = false; ['wallet', 'pay', 'corp-list', 'etf-list', 'create', 'portfolio', 'movers', 'feed'].forEach(function (id) { $(id).appendChild(h('p', { 'class': 'muted', text: 'Needs the live database.' })); }); return; }
   $('refresh').onclick = function () { status(''); reload(); };
   if (location.hash.length > 1) sel = decodeURIComponent(location.hash.slice(1)).toUpperCase();
   loadFees().then(reload).catch(function (e) { if (window.console) console.error(e); var el = $('load-error'); el.hidden = false; el.textContent = 'The stock market could not load. Run add-stock-market.sql in Supabase if you have not yet.'; });
