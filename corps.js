@@ -13,7 +13,7 @@
   var session = loadSession();
   var wallet = null, me = null, corps = [], feed = [], sel = null, detail = null, fees = { corp: 50, transfer: 0, margin: 50, etfSpread: 1 };
   var ticket = { side: 'buy', shares: '' }, range = 24, sparks = {}, seen = {};
-  var etfs = [], selEtf = null, etfDetail = null, etfRange = 24, etfTicket = { side: 'buy', units: '' };
+  var etfs = [], etfError = '', selEtf = null, etfDetail = null, etfRange = 24, etfTicket = { side: 'buy', units: '' };
 
   function money(n) { return Number(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + 'dia'; }
   function px(n) { n = Number(n); return n.toLocaleString(undefined, { minimumFractionDigits: n < 1 ? 4 : 2, maximumFractionDigits: 4 }) + 'dia'; }
@@ -47,7 +47,7 @@
       rows(sb.from('corps_stats_view').select('*').order('created_at', { ascending: true })),
       rows(sb.from('corp_posts_view').select('*').order('created_at', { ascending: false }).limit(12)),
       rpc('market_sparks'),
-      rows(sb.from('etfs_stats_view').select('*').order('ticker'))
+      sb.from('etfs_stats_view').select('*').order('ticker').then(function (x) { etfError = x.error ? (x.error.message || 'unknown error') : ''; return x.error ? [] : x.data; }, function () { etfError = 'network error'; return []; })
     ]).then(function (r) { etfs = r[3]; corps = r[0]; feed = r[1]; sparks = (r[2] && !r[2].error && typeof r[2] === 'object' && !r[2].ok) ? r[2] : {}; });
   }
   function loadDetail() {
@@ -480,7 +480,8 @@
   function etfChg(e) { var o = Number(e.open_nav), n = Number(e.nav); return e.open_nav && o > 0 ? (n - o) / o : null; }
   function renderEtfs() {
     var box = $('etf-list'); clear(box);
-    if (!etfs.length) { box.appendChild(h('p', { 'class': 'muted', text: 'No funds yet. Run add-market-extras.sql in Supabase to turn ETFs on.' })); return; }
+    if (etfError) { box.appendChild(h('p', { 'class': 'msg err', text: 'Could not load the funds: ' + etfError })); return; }
+    if (!etfs.length) { box.appendChild(h('p', { 'class': 'muted', text: 'No funds yet.' })); return; }
     var t = h('table'); t.appendChild(headRow(['Fund', 'Name', 'NAV', '24h', 'Companies', 'Tracks']));
     var tb = h('tbody');
     etfs.forEach(function (e) {
