@@ -230,3 +230,48 @@ a.arch h3 { margin: 4px 0 8px; }
 .weights { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 16px; margin: 12px 0; }
 .wrow { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
 details.card summary { cursor: pointer; }
+
+/* ---- dark mode (toggle in the top bar, see theme.js) ---- */
+html[data-theme=dark] { color-scheme: dark; --navy: #0A1220; --ink: #E4E9F1; --muted: #9AA6B8; --line: #2C3A50; --bg: #0E1520; --card: #172131;
+  --accent: #3F7FD6; --accent-hover: #5A93E2; --danger: #D14139; --ok: #4CC38A; }
+html[data-theme=dark] .bar, html[data-theme=dark] .seatbar { background: #2A3447; }
+html[data-theme=dark] .btn:disabled { background: #3B475C; border-color: #3B475C; color: #8794A8; }
+html[data-theme=dark] .btn.ghost { color: #8DB8F5; }
+html[data-theme=dark] .btn.ghost:hover { background: #22304A; }
+html[data-theme=dark] input[type=text], html[data-theme=dark] input[type=email], html[data-theme=dark] input[type=password], html[data-theme=dark] input[type=number],
+html[data-theme=dark] input[type=datetime-local], html[data-theme=dark] select, html[data-theme=dark] textarea, html[data-theme=dark] .trade input[type=number] { background: #0E1520; border-color: #51607A; color: var(--ink); }
+html[data-theme=dark] .choice { border-color: #51607A; }
+html[data-theme=dark] .choice:has(input:checked) { background: #1D2D4A; }
+html[data-theme=dark] .msg { background: #12301F; color: #BFE9D0; }
+html[data-theme=dark] .msg.err, html[data-theme=dark] .banner.err { background: #3A1A19; color: #F3C4C0; border-bottom-color: #6E2B28; }
+html[data-theme=dark] .banner { background: #3A3112; color: #F0E0A0; border-bottom-color: #6B5A1C; }
+html[data-theme=dark] .locked { background: #1D283A; }
+html[data-theme=dark] .maj { background: #E4E9F1; }
+html[data-theme=dark] .skip { background: var(--card); color: var(--ink); }
+html[data-theme=dark] a.chip:hover, html[data-theme=dark] a.arch:hover { background: #22304A; }
+html[data-theme=dark] a.arch:hover { box-shadow: 0 4px 14px rgba(0, 0, 0, .5); }
+html[data-theme=dark] .trade { border-top-color: #2C3A50; }
+html[data-theme=dark] .seg { border-color: #8794A8; }
+html[data-theme=dark] .seg button { background: transparent; color: var(--ink); }
+html[data-theme=dark] .seg button.on { background: #E4E9F1; color: #0E1520; }
+html[data-theme=dark] .seg button.on.yes { background: #1E8E4E; color: #fff; } html[data-theme=dark] .seg button.on.no { background: #C0392B; color: #fff; }
+html[data-theme=dark] .tabs { border-bottom-color: #8794A8; }
+html[data-theme=dark] .tabs button { color: var(--ink); }
+html[data-theme=dark] .tabs button.on { background: #E4E9F1; color: #0E1520; }
+html[data-theme=dark] .oddsbar { background: #5A2A27; }
+html[data-theme=dark] .odds .yes b { color: #4CC38A; } html[data-theme=dark] .odds .no b { color: #FF7B72; }
+html[data-theme=dark] .spark { background: #121B29; border-color: #2C3A50; }
+html[data-theme=dark] .shr input[type=range], html[data-theme=dark] .panel input[type=range], html[data-theme=dark] .bulk input[type=range] { accent-color: #8DB8F5; }
+html[data-theme=dark] .swatches button[aria-checked=true] { border-color: #0E1520; outline-color: #E4E9F1; }
+html[data-theme=dark] .legend .steps span, html[data-theme=dark] .sw { border-color: rgba(255, 255, 255, .25); }
+html[data-theme=dark] .tip { background: #0A1220; border: 1px solid #2C3A50; }
+/* the map stays on a light "paper" so every label and colour keeps its contrast */
+html[data-theme=dark] .map-wrap { background: #E9EEF5; }
+/* charts and coloured numbers drawn with inline colours */
+html[data-theme=dark] svg line[stroke="#E3E7EE"], html[data-theme=dark] svg line[stroke="#C9D1DE"] { stroke: #2C3A50; }
+html[data-theme=dark] svg text[fill="#6B7688"] { fill: #9AA6B8; }
+html[data-theme=dark] [style*="color:#1B7F46"] { color: #4CC38A !important; }
+html[data-theme=dark] [style*="color:#B3261E"] { color: #FF7B72 !important; }
+html[data-theme=dark] [style*="color:#6B7688"] { color: #9AA6B8 !important; }
+html[data-theme=dark] svg rect[fill="#fff"] { fill: #fff; }
+html[data-theme=dark] .spark polyline { stroke: #6AA0EE; }
