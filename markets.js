@@ -26,11 +26,11 @@
   function pctText(p) { return Math.round(p * 100) + '%'; }
   function dia() {
     var svg = s('svg', { viewBox: '0 0 16 16', width: 14, height: 14, 'aria-hidden': 'true', 'class': 'dia' });
-    svg.appendChild(s('polygon', { points: '8,1 14.5,6 8,15 1.5,6', fill: '#3FD0D4', stroke: '#14788C', 'stroke-width': 1, 'stroke-linejoin': 'round' }));
-    svg.appendChild(s('polygon', { points: '8,1 11,6 8,15 5,6', fill: '#9BF0F0', opacity: .7 }));
+    svg.appendChild(s('circle', { cx: 8, cy: 8, r: 6.6, fill: '#F2C230', stroke: '#B07D0C', 'stroke-width': 1.2 }));
+    svg.appendChild(s('circle', { cx: 8, cy: 8, r: 3.6, fill: 'none', stroke: '#B07D0C', 'stroke-width': 1, opacity: .7 }));
     return svg;
   }
-  function money(n) { return Number(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + 'dia'; }
+  function money(n) { return Number(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' gold'; }
   function dm(n) { return h('span', { 'class': 'dm' }, dia(), ' ' + money(n)); }
 
   /* ---------- data layer: real (Supabase) or demo (in memory) ---------- */
@@ -42,7 +42,7 @@
   }
   if (!demo) {
     var rpc = function (name, args) {
-      return sb.rpc(name, args).then(function (r) { return r.error ? { ok: false, error: r.error.message } : r.data; },
+      return sb.rpc(name, args).then(function (r) { if (r.data && typeof r.data.error === 'string') r.data.error = r.data.error.replace(/diamonds?/gi, function (x) { return x[0] === 'D' ? 'Gold' : 'gold'; }); return r.error ? { ok: false, error: r.error.message } : r.data; },
         function () { return { ok: false, error: 'Could not reach the server.' }; });
     };
     api = {
@@ -95,8 +95,8 @@
       buy: function (u, p, id, side, spend) {
         var w = W(u, p), m = findM(id); if (!w) return done({ ok: false, error: 'Wrong PIN.' });
         if (!m || m.status !== 'open') return done({ ok: false, error: 'This market is not open for trading.' });
-        if (spend < 0.01) return done({ ok: false, error: 'Spend at least 0.01 diamonds.' });
-        if (spend > w.balance) return done({ ok: false, error: 'Not enough diamonds.' });
+        if (spend < 0.01) return done({ ok: false, error: 'Spend at least 0.01 gold.' });
+        if (spend > w.balance) return done({ ok: false, error: 'Not enough gold.' });
         var sh = buyShares(side, m, spend);
         if (side === 'yes') m.q_yes += sh; else m.q_no += sh;
         w.balance -= spend; m.volume = (m.volume || 0) + spend; var ps = w.pos[id] = w.pos[id] || { yes: 0, no: 0 }; ps[side] += sh;
@@ -165,7 +165,7 @@
     if (wallet) {
       box.appendChild(h('p', { style: 'margin:0 0 10px' }, 'Signed in as ', h('b', { text: wallet.name }), '. Balance: ', h('b', null, dm(wallet.balance))));
       box.appendChild(h('button', { 'class': 'btn small ghost', type: 'button', text: 'Log out', onclick: function () { session = null; wallet = null; saveSession(null); renderAll(); } }));
-      box.appendChild(h('p', { 'class': 'muted', style: 'margin:10px 0 0', text: 'Diamonds are the TrainCraft currency. They only exist on this site and cannot be cashed out for anything.' }));
+      box.appendChild(h('p', { 'class': 'muted', style: 'margin:10px 0 0', text: 'Gold is the TrainCraft currency (100 nuggets = 1 gold). They only exist on this site and cannot be cashed out for anything.' }));
       return;
     }
     var user = h('input', { id: 'w-user', type: 'text', maxlength: 32, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
@@ -226,7 +226,7 @@
     var modeBtns = h('div', { 'class': 'seg' },
       h('button', { type: 'button', 'class': mode === 'buy' ? 'on' : '', text: 'Buy', onclick: function () { ui.mode = 'buy'; ui.amount = '10'; renderMarkets(); } }),
       h('button', { type: 'button', 'class': mode === 'sell' ? 'on' : '', text: 'Sell', onclick: function () { ui.mode = 'sell'; ui.amount = String(Math.floor(posOf(m.id)[ui.side] * 100) / 100 || ''); renderMarkets(); } }));
-    var input = h('input', { type: 'number', min: 0, step: 'any', value: ui.amount, 'aria-label': mode === 'buy' ? 'Diamonds to spend (dia)' : 'Shares to sell', inputmode: 'decimal' });
+    var input = h('input', { type: 'number', min: 0, step: 'any', value: ui.amount, 'aria-label': mode === 'buy' ? 'Gold to spend' : 'Shares to sell', inputmode: 'decimal' });
     var preview = h('div', { 'class': 'preview' });
     var msg = h('div', { 'class': 'msg', role: 'status' });
     var go = h('button', { 'class': 'btn', type: 'button' });
@@ -236,7 +236,7 @@
       ui.amount = input.value; var a = amt(); clear(preview);
       if (mode === 'buy') {
         go.textContent = wallet ? 'Buy ' + (side === 'yes' ? 'Yes' : 'No') : 'Log in to trade';
-        if (!a) { preview.textContent = 'Enter how many diamonds to spend.'; return; }
+        if (!a) { preview.textContent = 'Enter how many gold to spend.'; return; }
         if (a * 1 > 1e6) { preview.textContent = 'That is too large.'; return; }
         var sh = buyShares(side, m, a);
         preview.appendChild(h('span', null, 'You get about ', h('b', { text: fmt(sh) }), ' ' + side.toUpperCase() + ' shares (avg ' + money(a / sh) + ' each). Pays ', dm(sh), ' if ' + (side === 'yes' ? 'Yes' : 'No') + ', a profit of ', dm(sh - a), '.'));
@@ -275,7 +275,7 @@
     if (hist[m.id]) chartBox.appendChild(chart(hist[m.id]));
     else api.history(m.id).then(function (v) { hist[m.id] = v; clear(chartBox); chartBox.appendChild(chart(v)); });
     box.appendChild(h('div', { 'class': 'trade-row' }, sideBtns, modeBtns));
-    box.appendChild(h('div', { 'class': 'field', style: 'margin:10px 0 6px' }, h('label', { text: mode === 'buy' ? 'Diamonds to spend (dia)' : 'Shares to sell' }), input));
+    box.appendChild(h('div', { 'class': 'field', style: 'margin:10px 0 6px' }, h('label', { text: mode === 'buy' ? 'Gold to spend' : 'Shares to sell' }), input));
     box.appendChild(quick); box.appendChild(preview); box.appendChild(go); box.appendChild(msg);
     box.appendChild(h('p', { 'class': 'muted', style: 'margin:12px 0 4px', text: 'Yes price over time' })); box.appendChild(chartBox);
     upd();
@@ -288,8 +288,8 @@
     card.appendChild(h('div', { 'class': 'mkt-head' }, h('h3', { text: m.question }), badge(m)));
     if (m.description) card.appendChild(h('p', { 'class': 'muted', style: 'margin:4px 0 10px', text: m.description }));
     card.appendChild(h('div', { 'class': 'odds' },
-      h('div', { 'class': 'yes' }, h('b', { text: pctText(py) }), h('span', { text: 'Yes · ' + py.toFixed(2) + 'dia per share' })),
-      h('div', { 'class': 'no' }, h('b', { text: pctText(1 - py) }), h('span', { text: 'No · ' + (1 - py).toFixed(2) + 'dia per share' }))));
+      h('div', { 'class': 'yes' }, h('b', { text: pctText(py) }), h('span', { text: 'Yes · ' + py.toFixed(2) + ' gold per share' })),
+      h('div', { 'class': 'no' }, h('b', { text: pctText(1 - py) }), h('span', { text: 'No · ' + (1 - py).toFixed(2) + ' gold per share' }))));
     card.appendChild(h('p', { 'class': 'vol', text: 'Volume: ' + money(m.volume || 0) }));
     card.appendChild(h('div', { 'class': 'oddsbar', 'aria-hidden': 'true' }, h('i', { style: 'width:' + (py * 100).toFixed(1) + '%' })));
     if (mine.yes > 0.0001 || mine.no > 0.0001) {

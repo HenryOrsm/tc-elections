@@ -211,12 +211,12 @@
     });
   }
 
-  /* ---------- diamond markets ---------- */
+  /* ---------- gold markets ---------- */
   function lmsrYes(m) { var qy = Number(m.q_yes), qn = Number(m.q_no), b = Number(m.b), mx = Math.max(qy, qn), ey = Math.exp((qy - mx) / b), en = Math.exp((qn - mx) / b); return ey / (ey + en); }
   function actRpc(promise, okText) {
     return promise.then(function (r) {
       if (r.error) { say('dash-msg', 'That did not work: ' + r.error.message, true); return; }
-      if (r.data && r.data.ok === false) { say('dash-msg', r.data.error || 'That did not work.', true); return; }
+      if (r.data && r.data.ok === false) { say('dash-msg', (r.data.error || 'That did not work.').replace(/diamonds?/gi, function (m) { return m[0] === 'D' ? 'Gold' : 'gold'; }), true); return; }
       say('dash-msg', okText, false);
       return load();
     });
@@ -253,17 +253,17 @@
         act(sb.from('markets').insert({ question: cq.value.trim(), description: cd.value.trim() || null, kind: 'custom', status: 'open', b: Number(cb.value), closes_at: cc.value ? new Date(cc.value).toISOString() : null }), 'Market created.');
       } }))));
 
-    // starter diamonds
+    // starter gold
     var starterRow = (settings || []).filter(function (r) { return r.key === 'starter_diamonds'; })[0];
-    var st = h('input', { type: 'number', min: 0, step: 1, value: starterRow ? starterRow.value : 100, 'aria-label': 'Starter diamonds', style: 'width:110px' });
+    var st = h('input', { type: 'number', min: 0, step: 1, value: starterRow ? starterRow.value : 100, 'aria-label': 'Starter gold', style: 'width:110px' });
     tools.appendChild(h('div', { 'class': 'item' },
-      h('div', { 'class': 'who' }, h('b', { text: 'Free starter diamonds' }), h('span', { text: 'What a new wallet starts with. Set 0 to turn the freebie off.' })),
+      h('div', { 'class': 'who' }, h('b', { text: 'Free starter gold' }), h('span', { text: 'What a new wallet starts with. Set 0 to turn the freebie off.' })),
       h('div', { 'class': 'acts' }, st, h('button', { 'class': 'btn small', type: 'button', text: 'Save', onclick: function () {
-        act(sb.from('market_settings').update({ value: Math.max(0, Number(st.value) || 0) }).eq('key', 'starter_diamonds'), 'Starter diamonds updated.');
+        act(sb.from('market_settings').update({ value: Math.max(0, Number(st.value) || 0) }).eq('key', 'starter_diamonds'), 'Starter gold updated.');
       } }))));
 
     // corporation fees
-    [['mm_capital', 'Market maker cash per company', 'Most diamonds the bank will lend the market maker per company so players can sell.', 250, 10], ['mm_spread_pct', 'Spread (%)', 'Gap between the buy and sell price. Real markets are around 1 to 2.', 1.5, 0.5], ['mm_max_pct', 'Market maker max holding (%)', 'Most of a company\'s shares the market maker will own.', 25, 1], ['depth_pct', 'Market depth (%)', 'How many shares (as a percent of the company) it takes to move the price about 2.7x. Lower means bigger swings from trades.', 50, 5], ['drift_minutes', 'Price update every (minutes)', 'How often prices take a random step (they catch up when someone opens the Corps page).', 5, 1], ['drift_bias_pct', 'Upward lean per step (%)', 'Steady push upward on every price step. 0.006 is about +1.7% a day. 0 means no lean, negative makes stocks sink.', 0.006, 0.001], ['drift_vol_pct', 'Volatility per step (%)', 'Typical size of one random step. 0.45 is about 8 to 10% a day. Set 0 to freeze random movement.', 0.45, 0.05], ['trade_bonus', 'Daily trading bonus', 'Diamonds paid from the bank for each player\'s first stock trade of the day (UTC). 0 turns it off.', 0.5, 0.1], ['trade_bonus_pool', 'Daily bonus pool', 'Most diamonds the bank pays out in trading bonuses per day, across everyone.', 25, 1], ['trade_bonus_min', 'Min trade for the bonus', 'The first trade has to be worth at least this many diamonds.', 1, 0.5], ['short_margin_pct', 'Short margin (%)', 'Share of a short position that has to be locked up as margin.', 50, 5], ['short_max_pct', 'Max shorted (%)', 'Most of a company\'s shares that can be shorted at once.', 10, 1], ['short_liq_pct', 'Short auto-close (%)', 'A short closes by itself once it loses this percent of its margin.', 80, 5], ['etf_spread_pct', 'ETF spread (%)', 'Gap between the buy and sell price of ETF units.', 1, 0.25], ['etf_cap', 'ETF money cap', 'Most diamonds that can sit in one ETF at a time (the bank is the other side).', 1000, 100], ['summary_hours', 'Market summary every (hours)', 'How often an automatic market summary is posted to the news feed.', 12, 1], ['corp_fee', 'Corporation registration fee', 'Diamonds it costs to start a corporation (goes back to the bank).', 50, 1], ['transfer_fee_pct', 'Player payment fee (%)', 'Percent added on top of every player-to-player payment (goes back to the bank). 0 means free.', 0, 0.5]].forEach(function (cfg) {
+    [['mm_capital', 'Market maker cash per company', 'Most gold the bank will lend the market maker per company so players can sell.', 250, 10], ['mm_spread_pct', 'Spread (%)', 'Gap between the buy and sell price. Real markets are around 1 to 2.', 1.5, 0.5], ['mm_max_pct', 'Market maker max holding (%)', 'Most of a company\'s shares the market maker will own.', 25, 1], ['depth_pct', 'Market depth (%)', 'How many shares (as a percent of the company) it takes to move the price about 2.7x. Lower means bigger swings from trades.', 50, 5], ['drift_minutes', 'Price update every (minutes)', 'How often prices take a random step (they catch up when someone opens the Corps page).', 5, 1], ['drift_bias_pct', 'Upward lean per step (%)', 'Steady push upward on every price step. 0.006 is about +1.7% a day. 0 means no lean, negative makes stocks sink.', 0.006, 0.001], ['drift_vol_pct', 'Volatility per step (%)', 'Typical size of one random step. 0.45 is about 8 to 10% a day. Set 0 to freeze random movement.', 0.45, 0.05], ['trade_bonus', 'Daily trading bonus', 'Gold paid from the bank for each player\'s first stock trade of the day (UTC). 0 turns it off.', 0.5, 0.1], ['trade_bonus_pool', 'Daily bonus pool', 'Most gold the bank pays out in trading bonuses per day, across everyone.', 25, 1], ['trade_bonus_min', 'Min trade for the bonus', 'The first trade has to be worth at least this many gold.', 1, 0.5], ['short_margin_pct', 'Short margin (%)', 'Share of a short position that has to be locked up as margin.', 50, 5], ['short_max_pct', 'Max shorted (%)', 'Most of a company\'s shares that can be shorted at once.', 10, 1], ['short_liq_pct', 'Short auto-close (%)', 'A short closes by itself once it loses this percent of its margin.', 80, 5], ['etf_spread_pct', 'ETF spread (%)', 'Gap between the buy and sell price of ETF units.', 1, 0.25], ['etf_cap', 'ETF money cap', 'Most gold that can sit in one ETF at a time (the bank is the other side).', 1000, 100], ['summary_hours', 'Market summary every (hours)', 'How often an automatic market summary is posted to the news feed.', 12, 1], ['corp_fee', 'Corporation registration fee', 'Gold it costs to start a corporation (goes back to the bank).', 50, 1], ['transfer_fee_pct', 'Player payment fee (%)', 'Percent added on top of every player-to-player payment (goes back to the bank). 0 means free.', 0, 0.5]].forEach(function (cfg) {
       var row = (settings || []).filter(function (r) { return r.key === cfg[0]; })[0];
       if (!row) return;
       var inp = h('input', { type: 'number', min: 0, step: cfg[4], value: row.value, 'aria-label': cfg[1], style: 'width:110px' });
@@ -279,7 +279,7 @@
       corpBox.appendChild(h('b', { text: 'Corporations' }));
       if (!r.data.length) corpBox.appendChild(h('p', { 'class': 'muted', text: 'None yet.' }));
       r.data.forEach(function (c) {
-        corpBox.appendChild(h('div', { 'class': 'row-head', style: 'margin:6px 0' }, h('span', null, h('b', { text: c.ticker }), ' ' + c.name + ' (owner ' + c.owner_name + ', wallet ' + Number(c.balance).toFixed(2) + 'dia)'),
+        corpBox.appendChild(h('div', { 'class': 'row-head', style: 'margin:6px 0' }, h('span', null, h('b', { text: c.ticker }), ' ' + c.name + ' (owner ' + c.owner_name + ', wallet ' + Number(c.balance).toFixed(2) + ' gold)'),
           h('button', { 'class': 'btn small danger', type: 'button', text: 'Dissolve', onclick: function () {
             if (confirm('Dissolve ' + c.ticker + '? Its wallet goes back to the bank and all shares vanish. This cannot be undone.')) actRpc(sb.rpc('admin_dissolve_corp', { p_corp: c.id }), c.ticker + ' dissolved.');
           } })));
@@ -292,7 +292,7 @@
       if (r.error) { etfBox.appendChild(h('p', { 'class': 'muted', text: 'Run add-market-extras.sql in Supabase to turn on ETFs.' })); return; }
       etfBox.appendChild(h('b', { text: 'ETFs' }));
       r.data.forEach(function (e) {
-        etfBox.appendChild(h('div', { 'class': 'row-head', style: 'margin:6px 0' }, h('span', null, h('b', { text: e.ticker }), ' ' + e.name + ' (' + (e.kind === 'cap' ? 'by market cap' : 'equal weight') + ', ' + e.members + ' companies, ' + Number(e.pool).toFixed(2) + 'dia inside)'),
+        etfBox.appendChild(h('div', { 'class': 'row-head', style: 'margin:6px 0' }, h('span', null, h('b', { text: e.ticker }), ' ' + e.name + ' (' + (e.kind === 'cap' ? 'by market cap' : 'equal weight') + ', ' + e.members + ' companies, ' + Number(e.pool).toFixed(2) + ' gold inside)'),
           h('button', { 'class': 'btn small danger', type: 'button', text: 'Delete', onclick: function () {
             if (confirm('Delete ' + e.ticker + '? Everyone holding it gets what they paid back.')) actRpc(sb.rpc('admin_delete_etf', { p_etf: e.id }), e.ticker + ' deleted.');
           } })));
@@ -325,7 +325,7 @@
     liveList.forEach(function (m) {
       function settle(outcome, label) { if (confirm(label + ' for: ' + m.question + '\n\nThis pays everyone out and cannot be undone.')) actRpc(sb.rpc('admin_settle_market', { p_market: m.id, p_outcome: outcome }), 'Settled.'); }
       live.appendChild(h('div', { 'class': 'item', style: 'display:block' },
-        h('div', { 'class': 'who' }, h('b', { text: m.question }), h('span', { text: (m.status === 'open' ? 'Open' : 'Trading closed') + ' · Yes at ' + Math.round(lmsrYes(m) * 100) + '% · Volume ' + Number(m.volume || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + 'dia' })),
+        h('div', { 'class': 'who' }, h('b', { text: m.question }), h('span', { text: (m.status === 'open' ? 'Open' : 'Trading closed') + ' · Yes at ' + Math.round(lmsrYes(m) * 100) + '% · Volume ' + Number(m.volume || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' gold' })),
         h('div', { 'class': 'acts', style: 'margin-top:8px;display:flex;gap:6px;flex-wrap:wrap' },
           h('button', { 'class': 'btn small ghost', type: 'button', text: m.status === 'open' ? 'Close trading' : 'Reopen', onclick: function () { act(sb.from('markets').update({ status: m.status === 'open' ? 'closed' : 'open' }).eq('id', m.id), m.status === 'open' ? 'Trading closed.' : 'Reopened.'); } }),
           h('button', { 'class': 'btn small', type: 'button', text: 'Settle Yes', onclick: function () { settle('yes', 'Settle YES'); } }),
@@ -337,13 +337,13 @@
 
     // wallets
     var wu = h('input', { type: 'text', placeholder: 'Minecraft username', 'aria-label': 'Wallet username', autocomplete: 'off' });
-    var wa = h('input', { type: 'number', step: 'any', placeholder: 'Diamonds (negative to take away)', 'aria-label': 'Amount' });
+    var wa = h('input', { type: 'number', step: 'any', placeholder: 'Gold (negative to take away)', 'aria-label': 'Amount' });
     var wr = h('input', { type: 'text', maxlength: 80, placeholder: 'Reason, e.g. won the build contest', 'aria-label': 'Note' });
     wal.appendChild(h('div', { 'class': 'item', style: 'display:block' },
-      h('div', { 'class': 'who' }, h('b', { text: 'Add or remove diamonds' }), wu, wa, wr),
+      h('div', { 'class': 'who' }, h('b', { text: 'Add or remove gold' }), wu, wa, wr),
       h('div', { 'class': 'acts', style: 'margin-top:8px' }, h('button', { 'class': 'btn small', type: 'button', text: 'Apply', onclick: function () {
         var n = Number(wa.value); if (!wu.value.trim() || !n) { say('dash-msg', 'Enter a username and a non-zero amount.', true); return; }
-        actRpc(sb.rpc('admin_credit', { p_user: wu.value, p_amount: n, p_reason: wr.value }), (n > 0 ? 'Added ' : 'Removed ') + Math.abs(n) + ' diamonds.');
+        actRpc(sb.rpc('admin_credit', { p_user: wu.value, p_amount: n, p_reason: wr.value }), (n > 0 ? 'Added ' : 'Removed ') + Math.abs(n) + ' gold.');
       } }))));
     var pu = h('input', { type: 'text', placeholder: 'Minecraft username', 'aria-label': 'Username to reset', autocomplete: 'off' });
     var pp = h('input', { type: 'text', maxlength: 8, placeholder: 'New PIN (4 to 8 digits)', 'aria-label': 'New PIN', autocomplete: 'off' });
@@ -356,23 +356,23 @@
     var supply = h('p', { 'class': 'muted', text: 'Total in circulation: loading...' }); wal.appendChild(supply);
     var bankBox = h('div', { 'class': 'item', style: 'display:block' }); wal.appendChild(bankBox);
     sb.rpc('bank_info').then(function (r) {
-      if (r.error || !r.data) { bankBox.appendChild(h('p', { 'class': 'muted', text: 'Run add-bank.sql in Supabase to turn on the bank and diamond cap.' })); return; }
+      if (r.error || !r.data) { bankBox.appendChild(h('p', { 'class': 'muted', text: 'Run add-bank.sql in Supabase to turn on the bank and gold cap.' })); return; }
       var d = r.data, f = function (n) { return Number(n).toLocaleString(undefined, { maximumFractionDigits: 2 }); };
-      var cap = h('input', { type: 'number', min: 0, step: 100, value: Number(d.cap), 'aria-label': 'Total diamond cap' });
-      bankBox.appendChild(h('div', { 'class': 'who' }, h('b', { text: 'Bank' }), h('span', { text: f(d.bank) + 'dia left of ' + f(d.cap) + ' total' })));
-      bankBox.appendChild(h('p', { 'class': 'muted', style: 'margin:6px 0', text: f(d.wallets) + ' in wallets, ' + f(d.corps || 0) + ' in corporations and market makers, ' + f(d.orders || 0) + ' in open buy orders, ' + f(d.markets) + ' locked in live markets. Prizes and starter diamonds come out of the bank.' }));
+      var cap = h('input', { type: 'number', min: 0, step: 100, value: Number(d.cap), 'aria-label': 'Total gold cap' });
+      bankBox.appendChild(h('div', { 'class': 'who' }, h('b', { text: 'Bank' }), h('span', { text: f(d.bank) + ' gold left of ' + f(d.cap) + ' total' })));
+      bankBox.appendChild(h('p', { 'class': 'muted', style: 'margin:6px 0', text: f(d.wallets) + ' in wallets, ' + f(d.corps || 0) + ' in corporations and market makers, ' + f(d.orders || 0) + ' in open buy orders, ' + f(d.markets) + ' locked in live markets. Prizes and starter gold come out of the bank.' }));
       bankBox.appendChild(h('div', { 'class': 'acts', style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, h('label', { text: 'Total cap' }), cap,
         h('button', { 'class': 'btn small', type: 'button', text: 'Set cap', onclick: function () { actRpc(sb.rpc('admin_set_cap', { p_cap: Number(cap.value) }), 'Cap updated.'); } })));
     });
     var shown = [];
     sb.rpc('market_supply').then(function (r) {
       if (r.error || !r.data) { supply.textContent = 'Run add-diamond-supply.sql in Supabase to see the total.'; return; }
-      var tot = Number(r.data.total); supply.textContent = 'Total in circulation: ' + tot.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + 'dia across ' + r.data.wallets + ' wallets.';
+      var tot = Number(r.data.total); supply.textContent = 'Total in circulation: ' + tot.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' gold across ' + r.data.wallets + ' wallets.';
       shown.forEach(function (x) { x.el.textContent = (tot > 0 ? Number(x.w.balance) / tot * 100 : 0).toFixed(2) + '% of all'; });
     });
     wallets.forEach(function (w) {
       var pct = h('span', { 'class': 'muted', text: '' }); shown.push({ w: w, el: pct });
-      wal.appendChild(h('div', { 'class': 'item' }, h('div', { 'class': 'who' }, h('b', { text: w.display_name }), h('span', { text: Number(w.balance).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + 'dia' }), pct, h('span', { 'class': 'muted', text: w.discord_name ? 'Discord: ' + w.discord_name : 'No Discord linked' })),
+      wal.appendChild(h('div', { 'class': 'item' }, h('div', { 'class': 'who' }, h('b', { text: w.display_name }), h('span', { text: Number(w.balance).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' gold' }), pct, h('span', { 'class': 'muted', text: w.discord_name ? 'Discord: ' + w.discord_name : 'No Discord linked' })),
         h('div', { 'class': 'acts' }, w.discord_name ? h('button', { 'class': 'btn small ghost', type: 'button', text: 'Unlink Discord', onclick: function () { if (confirm('Unlink Discord from ' + w.display_name + '? They will have to link again.')) actRpc(sb.rpc('admin_unlink_discord', { p_user: w.username }), 'Unlinked.'); } }) : null, h('button', { 'class': 'btn small ghost', type: 'button', text: 'Use name', onclick: function () { wu.value = w.display_name; pu.value = w.display_name; wa.focus(); } }))));
     });
   }
@@ -463,7 +463,7 @@
       });
     });
     box.appendChild(h('h3', { text: 'Start next election', style: 'margin-top:20px' }));
-    box.appendChild(h('p', { 'class': 'muted', text: 'Wipes all candidates and votes (both races). Diamond wallets are kept.' }));
+    box.appendChild(h('p', { 'class': 'muted', text: 'Wipes all candidates and votes (both races). Gold wallets are kept.' }));
     var cp = h('input', { type: 'checkbox', checked: true }), cm = h('input', { type: 'checkbox', checked: true });
     box.appendChild(h('label', { style: 'display:block;margin:6px 0' }, cp, ' Also delete all parties (blank slate)'));
     box.appendChild(h('label', { style: 'display:block;margin:6px 0' }, cm, ' Also delete the old candidate/senate markets'));

@@ -15,8 +15,8 @@
   var ticket = { side: 'buy', shares: '' }, range = 24, sparks = {}, seen = {};
   var etfs = [], etfError = '', selEtf = null, etfDetail = null, etfRange = 24, etfTicket = { side: 'buy', units: '' };
 
-  function money(n) { return Number(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + 'dia'; }
-  function px(n) { n = Number(n); return n.toLocaleString(undefined, { minimumFractionDigits: n < 1 ? 4 : 2, maximumFractionDigits: 4 }) + 'dia'; }
+  function money(n) { return Number(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' gold'; }
+  function px(n) { n = Number(n); return n.toLocaleString(undefined, { minimumFractionDigits: n < 1 ? 4 : 2, maximumFractionDigits: 4 }) + ' gold'; }
   function num(n) { return Number(n).toLocaleString(); }
   function sgn(n) { return (n >= 0 ? '+' : '') + money(n); }
   function pc(p) { return (p >= 0 ? '+' : '') + (p * 100).toFixed(2) + '%'; }
@@ -29,6 +29,7 @@
   function rpc(name, args) {
     return sb.rpc(name, args).then(function (r) {
       if (r.error) return { ok: false, error: 'Something went wrong. Try again in a minute.' };
+      if (r.data && typeof r.data.error === 'string') r.data.error = r.data.error.replace(/diamonds?/gi, function (m) { return m[0] === 'D' ? 'Gold' : 'gold'; });
       return r.data || { ok: false, error: 'No answer from the server.' };
     }, function () { return { ok: false, error: 'Could not reach the server.' }; });
   }
@@ -164,8 +165,8 @@
   }
   function renderPay() {
     var box = $('pay'); clear(box);
-    box.appendChild(mini('Send diamonds', [{ ph: 'Username', w: 140 }, { ph: 'Amount', type: 'number', w: 120, min: 0.01 }, { ph: 'Note (optional)', w: 150 }], 'Send', function (v, done) {
-      rpc('pay_player', withArgs({ p_to: v[0], p_amount: Number(v[1]), p_note: v[2] })).then(function (r) { done(r, 'Sent ' + v[1] + ' diamonds to ' + v[0] + '.'); });
+    box.appendChild(mini('Send gold', [{ ph: 'Username', w: 140 }, { ph: 'Amount', type: 'number', w: 120, min: 0.01 }, { ph: 'Note (optional)', w: 150 }], 'Send', function (v, done) {
+      rpc('pay_player', withArgs({ p_to: v[0], p_amount: Number(v[1]), p_note: v[2] })).then(function (r) { done(r, 'Sent ' + v[1] + ' gold to ' + v[0] + '.'); });
     }, fees.transfer > 0 ? 'A ' + fees.transfer + '% fee is added on top and goes back to the bank.' : 'No fee. They need a wallet on the Markets page.'));
   }
   function renderPortfolio() {
@@ -403,9 +404,9 @@
           });
         }, 'Covering buys the shares back at the live price, which pushes it up a little.'));
       }
-      box.appendChild(mini('Send diamonds to the company', [{ ph: 'Amount', type: 'number', w: 120, min: 0.01 }], 'Send', function (v, done) {
-        rpc('corp_deposit', withArgs({ p_corp: c.id, p_amount: Number(v[0]) })).then(function (r) { done(r, 'Sent ' + v[0] + ' diamonds to ' + c.ticker + '.'); });
-      }, 'Funding a company puts diamonds in its wallet. You do not get shares for it.'));
+      box.appendChild(mini('Send gold to the company', [{ ph: 'Amount', type: 'number', w: 120, min: 0.01 }], 'Send', function (v, done) {
+        rpc('corp_deposit', withArgs({ p_corp: c.id, p_amount: Number(v[0]) })).then(function (r) { done(r, 'Sent ' + v[0] + ' gold to ' + c.ticker + '.'); });
+      }, 'Funding a company puts gold in its wallet. You do not get shares for it.'));
     } else {
       box.appendChild(h('p', { 'class': 'muted', style: 'margin-top:14px', text: 'Log in (Your wallet, below) to trade.' }));
     }
@@ -434,7 +435,7 @@
       var iss = [{ ph: 'Shares to sell', type: 'number', w: 130, min: 1, step: 1 }].concat(trading ? [] : [{ ph: 'Opening price', type: 'number', w: 130, min: 0.01 }]);
       box.appendChild(mini(trading ? 'Issue more shares for sale (' + num(c.treasury) + ' in reserve)' : 'Take ' + c.ticker + ' public (' + num(c.treasury) + ' in reserve)', iss, trading ? 'Issue shares' : 'Go public', function (v, done) {
         rpc('corp_issue', withArgs({ p_corp: c.id, p_shares: Math.floor(Number(v[0])), p_price: trading ? null : Number(v[1]) })).then(function (r) { done(r, trading ? 'Shares are on sale.' : c.ticker + ' is public.'); });
-      }, trading ? 'Adding shares dilutes the price a little. Players buy them at the live price and the diamonds go to your company wallet.' : 'The opening price is where trading starts. After that the market moves it.'));
+      }, trading ? 'Adding shares dilutes the price a little. Players buy them at the live price and the gold go to your company wallet.' : 'The opening price is where trading starts. After that the market moves it.'));
       if (c.float_shares > 0) box.appendChild(mini('Pull unsold shares back (' + num(c.float_shares) + ' on sale)', [{ ph: 'Shares', type: 'number', w: 120, min: 1, step: 1 }], 'Pull back', function (v, done) {
         rpc('corp_recall', withArgs({ p_corp: c.id, p_shares: Math.floor(Number(v[0])) })).then(function (r) { done(r, 'Shares pulled back.'); });
       }));
@@ -447,7 +448,7 @@
           rpc('corp_post', withArgs({ p_corp: c.id, p_kind: pk.value, p_title: pt.value, p_body: pb.value })).then(function (r) { if (r.ok) { status('Posted.'); reload(); } else { pm.textContent = r.error; pm.className = 'msg err'; } });
         } }), pm)));
       box.appendChild(mini('Pay a player from the company', [{ ph: 'Username', w: 140 }, { ph: 'Amount', type: 'number', w: 120, min: 0.01 }, { ph: 'Note', w: 150 }], 'Pay', function (v, done) {
-        rpc('corp_pay', withArgs({ p_corp: c.id, p_to: v[0], p_amount: Number(v[1]), p_note: v[2] })).then(function (r) { done(r, 'Paid ' + v[1] + ' diamonds from ' + c.ticker + ' to ' + v[0] + '.'); });
+        rpc('corp_pay', withArgs({ p_corp: c.id, p_to: v[0], p_amount: Number(v[1]), p_note: v[2] })).then(function (r) { done(r, 'Paid ' + v[1] + ' gold from ' + c.ticker + ' to ' + v[0] + '.'); });
       }));
       box.appendChild(mini('Pay a dividend (split across all shareholders)', [{ ph: 'Total amount', type: 'number', w: 150, min: 0.01 }], 'Pay dividend', function (v, done) {
         rpc('corp_dividend', withArgs({ p_corp: c.id, p_total: Number(v[0]) })).then(function (r) { done(r, r.ok ? 'Paid ' + money(r.paid) + ' in dividends (' + r.per_share + ' per share).' : ''); });
@@ -569,7 +570,7 @@
       if (x[2] === 'number') { i.min = 0; i.step = 1; }
       f[x[0]] = i; box.appendChild(h('div', { 'class': 'field' }, h('label', { text: x[1] }), i));
     });
-    box.appendChild(h('p', { 'class': 'hint', text: 'The shares you do not keep stay in reserve. When you are ready, take the company public from its page and set an opening price. Players then buy them and the diamonds go to the company wallet.' }));
+    box.appendChild(h('p', { 'class': 'hint', text: 'The shares you do not keep stay in reserve. When you are ready, take the company public from its page and set an opening price. Players then buy them and the gold go to the company wallet.' }));
     var msg = h('div', { 'class': 'msg' });
     box.appendChild(h('button', { 'class': 'btn', type: 'button', text: 'Start corporation', onclick: function () {
       if (!session) { msg.textContent = 'Log in first.'; msg.className = 'msg err'; return; }
