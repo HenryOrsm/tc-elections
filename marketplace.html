@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marketplace | World Election</title>
+<meta name="description" content="Buy and sell plots, buildings, apartments, cars and vehicles for gold.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=Source+Serif+4:wght@600;700&amp;display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="stylesheet" href="style.css">
+<script src="theme.js"></script>
+</head>
+<body>
+<div id="demo-banner" class="banner" hidden>Demo mode: the marketplace needs the live database. Add your Supabase keys in <code>js/config.js</code>.</div>
+<div id="load-error" class="banner err" role="alert" hidden></div>
+
+<header class="topbar">
+  <div class="wrap topbar-in">
+    <div class="brand"><span class="logo-tile"><img src="logo.png" alt="TC server logo" width="58" height="43"></span><span>World Election</span></div>
+    <nav class="nav" aria-label="Sections"><a href="index.html"><span data-race="short">President</span></a><a href="senate.html">Senate</a><a href="markets.html">Markets</a><a href="corps.html">Corps</a><a href="marketplace.html" aria-current="page">Marketplace</a><a href="predict.html">Predict</a><a href="archive.html">Archive</a></nav>
+    <div class="live"><span class="dot" aria-hidden="true"></span><span>Live</span><button id="refresh" class="link-btn" type="button">Refresh</button></div>
+  </div>
+</header>
+
+<main id="main" class="wrap">
+  <section class="hero">
+    <div>
+      <p class="eyebrow">Buy &amp; sell</p>
+      <h1>Marketplace</h1>
+      <p class="headline">Plots, buildings, apartments, cars and vehicles, listed by players. Your gold is held safe until you get the goods.</p>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="st-n">0</b><span>Listings</span></div>
+      <div class="stat"><b id="st-min">-</b><span>Cheapest</span></div>
+      <div class="stat"><b id="st-bal">-</b><span>Your gold</span></div>
+    </div>
+  </section>
+
+  <div id="status" class="msg" role="status" style="margin-bottom: 12px"></div>
+
+  <section class="grid2">
+    <div class="card"><h2>Your wallet</h2><div id="wallet"></div></div>
+    <div class="card"><h2>Sell something</h2><div id="sell"></div></div>
+  </section>
+
+  <section id="mine" class="card" style="margin-bottom: 24px" hidden><h2>Your deals</h2><div id="mine-body"></div></section>
+
+  <section class="card" style="margin-bottom: 24px">
+    <div id="filters" class="mp-filters"></div>
+    <div id="grid" class="mp-grid"></div>
+  </section>
+
+  <section class="card" style="margin-bottom: 24px">
+    <h2>How it works</h2>
+    <p class="muted">Pay for a listing and the gold leaves your wallet but the seller does not get it yet. Meet in-game, get your item, then hit <b>Confirm</b>. If the seller never delivers, you can take your gold back after a few days. If it goes wrong, open a dispute and an admin decides. Photos and descriptions are the seller's word, so check the thing in-game before you confirm.</p>
+  </section>
+</main>
+
+<div id="overlay" class="mp-overlay" hidden></div>
+
+<footer class="wrap"><p>Gold is the TrainCraft currency (100 nuggets = 1 gold). It only exists on this site and cannot be cashed out for anything. Sales happen in Minecraft; this page just holds the money.</p></footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="js/config.js"></script>
+<script src="settings.js"></script>
+<script src="common.js"></script>
+<script>EL.boot('marketplace.js');</script>
+</body>
+</html>
