@@ -436,6 +436,9 @@
       box.appendChild(mini(trading ? 'Issue more shares for sale (' + num(c.treasury) + ' in reserve)' : 'Take ' + c.ticker + ' public (' + num(c.treasury) + ' in reserve)', iss, trading ? 'Issue shares' : 'Go public', function (v, done) {
         rpc('corp_issue', withArgs({ p_corp: c.id, p_shares: Math.floor(Number(v[0])), p_price: trading ? null : Number(v[1]) })).then(function (r) { done(r, trading ? 'Shares are on sale.' : c.ticker + ' is public.'); });
       }, trading ? 'Adding shares dilutes the price a little. Players buy them at the live price and the gold go to your company wallet.' : 'The opening price is where trading starts. After that the market moves it.'));
+      if (trading) box.appendChild(mini('Create brand new shares and sell them', [{ ph: 'New shares', type: 'number', w: 130, min: 1, step: 1 }], 'Create shares', function (v, done) {
+        rpc('corp_issue_new', withArgs({ p_corp: c.id, p_shares: Math.floor(Number(v[0])) })).then(function (r) { done(r, 'New shares are on sale. ' + c.ticker + ' now has ' + num(r.total_shares) + ' shares.'); });
+      }, 'This makes the company bigger: more shares exist, all of them dilute a little, and the price dips. Players buy them at the live price and the gold goes into your company wallet. You can create up to double the current total at once.'));
       if (c.float_shares > 0) box.appendChild(mini('Pull unsold shares back (' + num(c.float_shares) + ' on sale)', [{ ph: 'Shares', type: 'number', w: 120, min: 1, step: 1 }], 'Pull back', function (v, done) {
         rpc('corp_recall', withArgs({ p_corp: c.id, p_shares: Math.floor(Number(v[0])) })).then(function (r) { done(r, 'Shares pulled back.'); });
       }));
