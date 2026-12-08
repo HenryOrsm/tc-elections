@@ -248,10 +248,39 @@
     if (o === undefined || c.last_price === null || o === n) return '';
     return h('span', { style: 'font-size:11px;margin-left:4px;color:' + (n > o ? '#1B7F46' : '#B3261E'), text: n > o ? '▲' : '▼' });
   }
+  var listSort = 'cap', listQ = '';
+  function buildListTools() {
+    if ($('corp-list-tools')) return;
+    var sel2 = h('select', { 'aria-label': 'Sort companies' });
+    [['cap', 'Market cap (biggest)'], ['gain', 'Biggest gainers (24h)'], ['gain_lo', 'Biggest losers (24h)'], ['price', 'Price (high to low)'], ['price_lo', 'Price (low to high)'],
+     ['vol', '24h volume'], ['shares', 'Most shares'], ['age', 'Newest'], ['age_old', 'Oldest'], ['name', 'Ticker A-Z']].forEach(function (o) { sel2.appendChild(h('option', { value: o[0], text: o[1] })); });
+    sel2.addEventListener('change', function () { listSort = sel2.value; renderList(); });
+    var q = h('input', { type: 'search', placeholder: 'Search ticker, name or owner', 'aria-label': 'Search companies', style: 'flex:1;min-width:160px' });
+    q.addEventListener('input', function () { listQ = q.value.trim(); renderList(); });
+    var bar = h('div', { id: 'corp-list-tools', style: 'display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px' }, q, sel2);
+    $('corp-list').parentNode.insertBefore(bar, $('corp-list'));
+  }
   function renderList() {
     var box = $('corp-list'); clear(box);
     if (!corps.length) { box.appendChild(h('p', { 'class': 'muted', text: 'No corporations yet. Be the first to start one below.' })); return; }
-    var sorted = corps.slice().sort(function (a, b) { return (mcap(b) || 0) - (mcap(a) || 0); });
+    buildListTools();
+    var q = listQ.toLowerCase();
+    var sorted = corps.filter(function (c) { return !q || (c.ticker + ' ' + c.name + ' ' + (c.owner_name || '')).toLowerCase().indexOf(q) !== -1; });
+    var num0 = function (v) { return v === null || v === undefined ? null : Number(v); };
+    var keys = {
+      cap: function (c) { return mcap(c); }, price: function (c) { return num0(c.last_price); }, gain: function (c) { return chg(c); },
+      vol: function (c) { return num0(c.vol24); }, shares: function (c) { return num0(c.total_shares); }, age: function (c) { return new Date(c.created_at).getTime(); },
+      name: function (c) { return c.ticker; }
+    };
+    var dir = { cap: -1, price: -1, price_lo: 1, gain: -1, gain_lo: 1, vol: -1, shares: -1, age: -1, age_old: 1, name: 1 };
+    var kf = keys[listSort.replace(/_lo$|_old$/, '')] || keys.cap, dv = dir[listSort] || -1;
+    sorted.sort(function (a, b) {
+      var x = kf(a), y = kf(b);
+      if (x === null && y === null) return 0; if (x === null) return 1; if (y === null) return -1;   // not-trading ones always last
+      if (typeof x === 'string') return dv * x.localeCompare(y);
+      return dv * (x - y);
+    });
+    if (!sorted.length) { box.appendChild(h('p', { 'class': 'muted', text: 'No company matches that.' })); return; }
     var t = h('table');
     t.appendChild(headRow(['Ticker', 'Name', 'Price', '24h', 'Last 24h', 'Market cap', '24h volume']));
     var tb = h('tbody');
